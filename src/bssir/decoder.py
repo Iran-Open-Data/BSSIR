@@ -348,7 +348,7 @@ class Decoder:
     ) -> pd.DataFrame:
         filt = (
             year_code_pairs[self.settings.target]
-            .apply(lambda x: x in row["code_range"])
+            .apply(lambda x: pd.notna(x) and x in row["code_range"])
         )
         filt = filt & (
             year_code_pairs[self.settings.year_col] == row[self.settings.year_col]
