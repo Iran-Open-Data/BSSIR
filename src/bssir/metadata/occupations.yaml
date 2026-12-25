@@ -4,12 +4,12 @@ isco_88:
     column_names: ["Occupation"]
 
   items: &isco_88
-    # '0':
-    #   level: 1
-    #   label: armed_forces
-    #   title: Armed forces
-    #   farsi_title: nan
-    #   code: {start: 0, end: 1000}
+    '0':
+      level: 1
+      label: armed_forces
+      title: Armed forces
+      farsi_title: nan
+      code: {start: 0, end: 1000}
 
     '1':
       level: 1
@@ -1003,7 +1003,7 @@ isco_88:
       label: nan
       title: nan
       farsi_title: سایر متخصصان و کارشناسان طبقه‌بندی نشده در جای دیگر
-      code: {start: 2490, end: 2410}
+      code: {start: 2490, end: 2500}
 
     '2490':
       level: 4
@@ -1906,7 +1906,7 @@ isco_88:
       label: other_office_clerks
       title: Other Office Clerks
       farsi_title: سایر کارمندان امور دفتری
-      code: {start: 4190, end: 4110}
+      code: {start: 4190, end: 4200}
 
     '4190':
       level: 4
@@ -3782,7 +3782,7 @@ isco_88:
       label: other_machine_operators_and_assemblers
       title: Other machine operators and assemblers
       farsi_title: سایر مونتاژکاران و متصدیان دستگاههای طبقه‌بندی نشده در جای دیگر
-      code: {start: 8290, end: 8210}
+      code: {start: 8290, end: 8300}
 
     '8290':
       level: 4
@@ -3908,7 +3908,7 @@ isco_88:
       label: elementary_occupations
       title: Elementary occupations
       farsi_title: کارگران ساده
-      code: {start: 9000, end: 1000}
+      code: {start: 9000, end: 10000}
 
     '91':
       level: 2
@@ -9178,5 +9178,5 @@ original:
     column_names: ["Occupation"]
 
   items:
-    1384: *isco_88
+    1363: *isco_88
     1396: *isco_08
