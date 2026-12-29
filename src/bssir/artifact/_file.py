@@ -1,13 +1,31 @@
 """Immutable observations of local files."""
 
 import os
+import re
 import stat
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Self
 
 from ._fingerprint import Fingerprint, fingerprint_stream
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_TIMESTAMP = re.compile(
+    r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})\.([0-9]{9})Z"
+)
+
+
+def _parse_time(value: object) -> int:
+    match = _TIMESTAMP.fullmatch(value) if isinstance(value, str) else None
+    if not match:
+        raise ValueError(
+            "Expected modified_at in YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ format"
+        )
+    seconds, fraction = match.groups()
+    delta = datetime.fromisoformat(seconds).replace(tzinfo=UTC) - _EPOCH
+    return (delta.days * 86400 + delta.seconds) * 1_000_000_000 + int(fraction)
 
 
 def _regular_file_stat(path: Path) -> os.stat_result:
@@ -38,8 +56,31 @@ class File:
     @property
     def modified_at(self) -> datetime:
         """UTC modification time truncated to microsecond precision."""
-        return datetime(1970, 1, 1, tzinfo=UTC) + timedelta(
-            microseconds=self.modified_ns // 1000
+        return _EPOCH + timedelta(microseconds=self.modified_ns // 1000)
+
+    def to_dict(self) -> dict[str, object]:
+        """Return an embedded observation with an exact UTC nanosecond timestamp."""
+        seconds = self.modified_at.replace(tzinfo=None).isoformat(timespec="seconds")
+        return {
+            "size": self.size,
+            "modified_at": f"{seconds}.{self.modified_ns % 1_000_000_000:09d}Z",
+            "fingerprint": str(self.fingerprint),
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> Self:
+        """Validate an embedded observation without accessing its source file."""
+        if not isinstance(data, Mapping) or data.keys() != {
+            "size",
+            "modified_at",
+            "fingerprint",
+        }:
+            raise ValueError("Expected exactly size, modified_at and fingerprint")
+        size, fingerprint = data["size"], data["fingerprint"]
+        if type(size) is not int or not isinstance(fingerprint, str):
+            raise ValueError("Expected an integer size and a string fingerprint")
+        return cls(
+            size, _parse_time(data["modified_at"]), Fingerprint.parse(fingerprint)
         )
 
     @classmethod
