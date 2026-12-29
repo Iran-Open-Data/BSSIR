@@ -51,6 +51,18 @@ def fingerprint_file(path: str | PathLike[str]) -> Fingerprint:
         return fingerprint_stream(stream)
 
 
+def _validate_path(path: str) -> None:
+    if not isinstance(path, str):
+        raise TypeError("Expected a string for the relative file path")
+    if (
+        "\\" in path
+        or "\0" in path
+        or re.match(r"^[A-Za-z]:", path)
+        or any(part in {"", ".", ".."} for part in path.split("/"))
+    ):
+        raise ValueError(f"Expected a relative POSIX file path, got {path!r}")
+
+
 def fingerprint_manifest(files: Mapping[str, Fingerprint]) -> Fingerprint:
     """Hash a manifest of relative paths and fingerprints without reading files.
 
@@ -62,13 +74,7 @@ def fingerprint_manifest(files: Mapping[str, Fingerprint]) -> Fingerprint:
     """
     digest = hashlib.sha256()
     for path, fp in sorted(files.items()):
-        if (
-            "\\" in path
-            or "\0" in path
-            or re.match(r"^[A-Za-z]:", path)
-            or any(part in {"", ".", ".."} for part in path.split("/"))
-        ):
-            raise ValueError(f"Expected a relative POSIX file path, got {path!r}")
+        _validate_path(path)
         escaped = path.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
         digest.update(f"{fp.value}  {escaped}\n".encode())
     return Fingerprint("sha256", digest.hexdigest())

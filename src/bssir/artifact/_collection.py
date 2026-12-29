@@ -1,0 +1,79 @@
+"""File observations grouped by logical path."""
+
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+from os import PathLike
+from types import MappingProxyType
+from typing import Self
+
+from ._file import File
+from ._fingerprint import Fingerprint, _validate_path, fingerprint_manifest
+
+
+def _directories(files: Mapping[str, object]) -> set[str]:
+    """Validate the tree and collect distinct parent paths, excluding the root."""
+    directories = set()
+    for path in files:
+        _validate_path(path)
+        parent = path.rpartition("/")[0]
+        while parent and parent not in directories:
+            if parent in files:
+                raise ValueError(f"{parent!r} cannot be both a file and a directory")
+            directories.add(parent)
+            parent = parent.rpartition("/")[0]
+    return directories
+
+
+@dataclass(frozen=True, slots=True, eq=False, init=False)
+class FileCollection(Mapping[str, File]):
+    """Immutable mapping from relative POSIX paths to observed files.
+
+    Iteration follows sorted path order. Mapping equality includes timestamps.
+    """
+
+    _files: Mapping[str, File]
+
+    def __init__(self, files: Mapping[str, File]) -> None:
+        _directories(files)
+        for path, file in files.items():
+            if not isinstance(file, File):
+                raise TypeError(f"Expected a File for {path!r}")
+        frozen = MappingProxyType(dict(sorted(files.items())))
+        object.__setattr__(self, "_files", frozen)
+
+    @classmethod
+    def from_paths(cls, paths: Mapping[str, str | PathLike[str]]) -> Self:
+        """Observe local files under logical names independent of their locations."""
+        _directories(paths)
+        return cls({key: File.from_path(path) for key, path in paths.items()})
+
+    def __getitem__(self, key: str) -> File:
+        return self._files[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._files)
+
+    def __len__(self) -> int:
+        return len(self._files)
+
+    @property
+    def size(self) -> int:
+        """Total bytes across all entries."""
+        return sum(file.size for file in self._files.values())
+
+    @property
+    def directory_count(self) -> int:
+        return len(_directories(self._files))
+
+    @property
+    def fingerprint(self) -> Fingerprint:
+        """Identify logical paths and content without reading files again."""
+        return fingerprint_manifest(
+            {path: file.fingerprint for path, file in self._files.items()}
+        )
+
+    def same_content_as(self, other: Self) -> bool:
+        """Compare paths and file contents, ignoring modification times."""
+        return self.keys() == other.keys() and all(
+            file.same_content_as(other[path]) for path, file in self._files.items()
+        )
