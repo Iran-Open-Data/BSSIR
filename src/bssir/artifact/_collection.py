@@ -44,6 +44,29 @@ class FileCollection(Mapping[str, File]):
         frozen = MappingProxyType(dict(sorted(files.items())))
         object.__setattr__(self, "_files", frozen)
 
+    def to_dict(self) -> dict[str, object]:
+        """Return the manifest fingerprint and embedded file observations."""
+        return {
+            "fingerprint": str(self.fingerprint),
+            "files": {key: file.to_dict() for key, file in self.items()},
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> Self:
+        """Load observations and check their manifest without reading local files."""
+        if not isinstance(data, Mapping) or data.keys() != {"fingerprint", "files"}:
+            raise ValueError("Expected exactly fingerprint and files")
+        files, fingerprint = data["files"], data["fingerprint"]
+        if not isinstance(files, Mapping) or not isinstance(fingerprint, str):
+            raise ValueError(  # noqa: TRY004 - invalid observation data
+                "Expected a file mapping and a string fingerprint"
+            )
+        expected = Fingerprint.parse(fingerprint)
+        collection = cls({key: File.from_dict(item) for key, item in files.items()})
+        if collection.fingerprint != expected:
+            raise ValueError("Collection fingerprint does not match the file manifest")
+        return collection
+
     @classmethod
     def from_paths(cls, paths: Mapping[str, str | PathLike[str]]) -> Self:
         """Observe local files under logical names independent of their locations."""
