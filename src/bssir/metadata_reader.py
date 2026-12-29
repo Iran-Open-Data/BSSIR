@@ -188,17 +188,6 @@ class DefaultDirectorie(BaseModel):
     cached: Path
 
 
-class OnlineDirectory(BaseModel):
-    root: str
-    original: str
-    unpacked: str
-    extracted: str
-    cleaned: str
-    external: str
-    maps: str
-    cached: str
-
-
 class Setup(BaseModel):
     years: _Years
     table_names: Any
@@ -254,7 +243,6 @@ class Defaults(BaseModel):
 
     mirrors: list[Mirror]
     default_mirror: Optional[str] = None
-    online_dirs: list[OnlineDirectory] = Field([])
 
     years: _DefaultYears
 
@@ -280,7 +268,6 @@ class Defaults(BaseModel):
     def model_post_init(self, __context=None) -> None:
         self._create_local_dir()
         self._create_dirs()
-        self._create_online_dir()
         self._create_meta_paths()
 
     def _create_local_dir(self) -> None:
@@ -305,13 +292,6 @@ class Defaults(BaseModel):
             )
         self.dir = DefaultDirectorie(**path_dict)
 
-    def _create_online_dir(self):
-        for ـ in self.mirrors:
-            online_dict = {"root": ""}
-            for key, value in self.folder_names.model_dump().items():
-                online_dict[key] = value
-            self.online_dirs.append(OnlineDirectory(**online_dict))
-
     def _create_meta_paths(self):
         for key, value in self.base_package_metadata.items():
             self.base_package_metadata[key] = self.base_package_dir.joinpath(value)
@@ -320,21 +300,13 @@ class Defaults(BaseModel):
         for key, value in self.local_metadata.items():
             self.local_metadata[key] = self.root_dir.joinpath(value)
 
-    def get_mirror_index(self, mirror_name: Optional[str] = None) -> int:
+    def get_mirror(self, mirror_name: Optional[str] = None) -> Mirror:
         if (mirror_name is None) or (mirror_name in ["mirror", "original"]):
             mirror_name = self.default_mirror
-        for i, mirror in enumerate(self.mirrors):
+        for mirror in self.mirrors:
             if mirror.name == mirror_name:
-                return i
+                return mirror
         raise ValueError(f"Mirror '{mirror_name}' not found")
-
-    def get_mirror(self, mirror_name: Optional[str] = None) -> Mirror:
-        index = self.get_mirror_index(mirror_name)
-        return self.mirrors[index]
-
-    def get_online_dir(self, mirror_name: Optional[str] = None) -> OnlineDirectory:
-        index = self.get_mirror_index(mirror_name)
-        return self.online_dirs[index]
 
     @property
     def bar_format(self) -> str:
