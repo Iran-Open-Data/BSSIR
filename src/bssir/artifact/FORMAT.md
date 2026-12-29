@@ -21,16 +21,20 @@ insignificant. Writers use two-space indentation and preserve Unicode.
 | Collection | `fingerprint` | SHA-256 of the manifest defined below |
 
 Use the Gregorian calendar with years 0001 through 9999. The timestamp syntax
-is `YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ` with seconds 00 through 59. Preserve all
+is `YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ`. Hours range from 00 to 23, minutes and
+seconds from 00 to 59. Reject hour 24 even at midnight. Preserve all
 nine fractional digits, including trailing zeros. Decode integers exactly.
 A fingerprint is the ASCII prefix `sha256:` followed by 64 lowercase hexadecimal
-digits. The enclosing observation supplies the kind.
+digits. The enclosing observation supplies the kind. A file and a collection
+are distinct even when their fingerprint and size coincide.
 
 ## Logical paths
 
 Keys are nonempty UTF-8 strings of nonempty components separated by `/`.
-Reject components `.` and `..`, backslashes, NUL, and an initial ASCII letter
-followed by a colon. No file may also be a parent of another file. Keys are
+Reject components `.` and `..`, backslashes and NUL. Reject any component
+beginning with an ASCII letter followed by a colon, including nested components
+such as `sub/a:b`. This keeps keys valid when a subtree becomes the new root.
+No file may also be a parent of another file. Keys are
 case-sensitive and retain their original Unicode normalization. The root name
 and empty directories have no representation.
 

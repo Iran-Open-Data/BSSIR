@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from ._file import File
-from ._fingerprint import _validate_path
+from ._paths import validate_path
 from ._patterns import matcher
 
 
@@ -31,7 +31,7 @@ def _scan(root: Path, selected: Callable[[str], bool]) -> dict[str, os.stat_resu
                 pending.append(path)
             elif stat.S_ISREG(mode):
                 key = path.relative_to(root).as_posix()
-                _validate_path(key)
+                validate_path(key)
                 if selected(key):
                     files[key] = info
             else:

@@ -53,7 +53,8 @@ A `File(size, modified_ns, fingerprint)` stores no name or location.
 `modified_at` displays a UTC datetime truncated to microseconds.
 
 - `a == b` compares all recorded fields. `a.same_content_as(b)` compares size
-  and fingerprint, ignoring modification time. Compare observations of the same kind.
+  and fingerprint, ignoring modification time. Comparing a file with a collection
+  returns `False` in either direction.
 - `file.metadata_matches(path)` checks size and modification time without reading
   bytes. A same-size edit with a restored timestamp can pass this check.
 - `file.verify(path)` reads the content and ignores timestamp differences.

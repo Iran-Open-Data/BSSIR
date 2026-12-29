@@ -8,23 +8,10 @@ from types import MappingProxyType
 from typing import Self
 
 from ._file import File
-from ._fingerprint import Fingerprint, _validate_path, fingerprint_manifest
+from ._fingerprint import Fingerprint, fingerprint_manifest
+from ._paths import validate_path, validate_tree
 from ._patterns import matcher
 from ._scan import observe_directory
-
-
-def _directories(files: Mapping[str, object]) -> set[str]:
-    """Validate the tree and collect distinct parent paths, excluding the root."""
-    directories = set()
-    for path in files:
-        _validate_path(path)
-        parent = path.rpartition("/")[0]
-        while parent and parent not in directories:
-            if parent in files:
-                raise ValueError(f"{parent!r} cannot be both a file and a directory")
-            directories.add(parent)
-            parent = parent.rpartition("/")[0]
-    return directories
 
 
 @dataclass(frozen=True, slots=True, eq=False, init=False)
@@ -40,7 +27,7 @@ class FileCollection(Mapping[str, File]):
     _fingerprint: Fingerprint | None
 
     def __init__(self, files: Mapping[str, File]) -> None:
-        directory_count = len(_directories(files))
+        directory_count = validate_tree(files)
         size = 0
         for path, file in files.items():
             if not isinstance(file, File):
@@ -78,7 +65,7 @@ class FileCollection(Mapping[str, File]):
     @classmethod
     def from_paths(cls, paths: Mapping[str, str | PathLike[str]]) -> Self:
         """Observe local files under logical names independent of their locations."""
-        _directories(paths)
+        validate_tree(paths)
         return cls({key: File.from_path(path) for key, path in paths.items()})
 
     @classmethod
@@ -108,7 +95,7 @@ class FileCollection(Mapping[str, File]):
 
     def subtree(self, path: str) -> Self:
         """Remove a literal directory prefix from its files. Missing trees raise KeyError."""
-        _validate_path(path)
+        validate_path(path)
         prefix = path + "/"
         files = {
             key.removeprefix(prefix): file
@@ -151,8 +138,10 @@ class FileCollection(Mapping[str, File]):
             object.__setattr__(self, "_fingerprint", result)
         return result
 
-    def same_content_as(self, other: Self) -> bool:
+    def same_content_as(self, other: object) -> bool:
         """Compare paths and file contents, ignoring modification times."""
+        if not isinstance(other, FileCollection):
+            return False
         return self.keys() == other.keys() and all(
             file.same_content_as(other[path]) for path, file in self._files.items()
         )

@@ -12,8 +12,11 @@ from typing import Self
 from ._fingerprint import Fingerprint, fingerprint_stream
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_MIN_NS = -62_135_596_800_000_000_000  # 0001-01-01T00:00:00Z
+_MAX_NS = 253_402_300_799_999_999_999  # Last nanosecond of 9999
 _TIMESTAMP = re.compile(
-    r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})\.([0-9]{9})Z"
+    r"([0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9])"
+    r"\.([0-9]{9})Z"
 )
 
 
@@ -50,6 +53,8 @@ class File:
             raise TypeError("size and modified_ns must be integers")
         if self.size < 0:
             raise ValueError("size cannot be negative")
+        if not _MIN_NS <= self.modified_ns <= _MAX_NS:
+            raise ValueError("modified_ns must fall within UTC years 0001 through 9999")
         if not isinstance(self.fingerprint, Fingerprint):
             raise TypeError("fingerprint must be a Fingerprint")
 
@@ -113,9 +118,13 @@ class File:
                 raise OSError(f"File changed while reading: {path}")
         return cls(after.st_size, after.st_mtime_ns, fingerprint)
 
-    def same_content_as(self, other: "File") -> bool:
+    def same_content_as(self, other: object) -> bool:
         """Compare size and fingerprint, ignoring modification time."""
-        return self.size == other.size and self.fingerprint == other.fingerprint
+        return (
+            isinstance(other, File)
+            and self.size == other.size
+            and self.fingerprint == other.fingerprint
+        )
 
     def metadata_matches(self, path: str | os.PathLike[str]) -> bool:
         """Check size and modification time without reading bytes. Missing files fail."""

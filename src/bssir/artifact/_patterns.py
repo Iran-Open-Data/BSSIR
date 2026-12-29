@@ -3,11 +3,11 @@
 from collections.abc import Callable, Iterable
 from fnmatch import fnmatchcase
 
-from ._fingerprint import _validate_path
+from ._paths import validate_path
 
 
 def _parts(pattern: str) -> list[str]:
-    _validate_path(pattern)
+    validate_path(pattern)
     parts = pattern.split("/")
     if parts[-1] == "**":
         # A trailing ** selects files below the prefix at any depth.
