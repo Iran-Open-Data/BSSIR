@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Self
 
-from ._fingerprint import Fingerprint, fingerprint_stream
+from .fingerprint import Fingerprint, fingerprint_stream
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _MIN_NS = -62_135_596_800_000_000_000  # 0001-01-01T00:00:00Z

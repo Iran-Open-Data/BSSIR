@@ -7,11 +7,11 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Self
 
-from ._file import File
-from ._fingerprint import Fingerprint, fingerprint_manifest
 from ._paths import validate_path, validate_tree
 from ._patterns import matcher
 from ._scan import observe_directory
+from .file import File
+from .fingerprint import Fingerprint, fingerprint_manifest
 
 
 @dataclass(frozen=True, slots=True, eq=False, init=False)

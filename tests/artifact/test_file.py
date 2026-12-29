@@ -3,7 +3,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from bssir.artifact import File, Fingerprint, _file, fingerprint_file
+from bssir.artifact import File, Fingerprint, fingerprint_file
+from bssir.artifact import file as file_module
 
 
 @pytest.mark.parametrize("data", [b"", b"abc"])
@@ -66,7 +67,7 @@ def test_symlink(tmp_path):
 def test_change_during_read(tmp_path, monkeypatch):
     path = tmp_path / "data"
     path.write_bytes(b"original")
-    fingerprint_stream = _file.fingerprint_stream
+    fingerprint_stream = file_module.fingerprint_stream
 
     def read_then_append(stream):
         result = fingerprint_stream(stream)
@@ -74,6 +75,6 @@ def test_change_during_read(tmp_path, monkeypatch):
             writer.write(b"more")
         return result
 
-    monkeypatch.setattr(_file, "fingerprint_stream", read_then_append)
+    monkeypatch.setattr(file_module, "fingerprint_stream", read_then_append)
     with pytest.raises(OSError, match="changed"):
         File.from_path(path)
