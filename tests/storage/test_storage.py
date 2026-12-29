@@ -8,6 +8,7 @@ from bssir.storage import (
     IntegrityError,
     LocalStorage,
     NotFoundError,
+    StorageError,
     UnavailableError,
     describe_file,
 )
@@ -150,6 +151,57 @@ class TestSingleFiles:
 
 
 TREE = {"x/a.txt": "one", "x/y/b.txt": "two", "z.txt": "three"}
+
+
+class TestCreate:
+    def test_file_appears_when_complete(self, storage, remote):
+        write(remote, {"x/a.txt": "old"})
+        with (storage / "x").create("a.txt") as path:
+            assert path.suffix == ".txt"
+            path.write_text("new")
+            assert storage.read("x/a.txt") == b"old"
+            assert storage.list() == ["x/a.txt"]
+        assert read(remote) == {"x/a.txt": "new"}
+
+    def test_folders_are_created(self, storage, remote):
+        with storage.create("new/deep/a.txt") as path:
+            path.write_text("a")
+        assert read(remote) == {"new/deep/a.txt": "a"}
+
+    @pytest.mark.parametrize(
+        "error", [ValueError("x"), FileNotFoundError("x"), KeyboardInterrupt()]
+    )
+    def test_error_keeps_the_old_file(self, storage, remote, error):
+        write(remote, {"a": "old"})
+        with pytest.raises(type(error)) as caught, storage.create("a") as path:
+            path.write_text("half")
+            raise error
+        assert caught.value is error
+        assert read(remote) == {"a": "old"}
+
+    def test_nothing_written(self, storage, remote):
+        write(remote, {"a": "old"})
+        with pytest.raises(ValueError, match="No file"), storage.create("a"):
+            pass
+        assert read(remote) == {"a": "old"}
+
+    def test_folder_in_the_way(self, storage, remote):
+        write(remote, {"a/b": "b"})
+        with pytest.raises(StorageError), storage.create("a") as path:
+            path.write_text("a")
+        assert read(remote) == {"a/b": "b"}
+
+
+def test_exists_does_not_read_the_file(storage, remote, monkeypatch):
+    write(remote, {"x/a": "a"})
+    monkeypatch.setattr("bssir.storage.local.describe_file", None)
+    assert storage.exists("x/a")
+    assert (storage / "x").exists("a")
+    assert not storage.exists("x")  # a folder
+    assert not storage.exists("b")
+    assert not storage.exists("x/a/b")
+    with pytest.raises(ValueError):
+        storage.exists("../a")
 
 
 class TestSameKeyOnBothSides:
@@ -320,3 +372,12 @@ def test_disconnected_disk_is_not_reported_as_missing_files(tmp_path, local):
         with pytest.raises(UnavailableError):
             action()
     assert not (tmp_path / "gone").exists()
+
+
+def test_disconnected_disk_when_looking_for_or_creating_a_file(tmp_path):
+    storage = LocalStorage(tmp_path / "unplugged")
+    with pytest.raises(UnavailableError):
+        storage.exists("a")
+    with pytest.raises(UnavailableError), storage.create("a"):
+        pass
+    assert list(tmp_path.iterdir()) == []
