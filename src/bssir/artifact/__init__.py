@@ -1,5 +1,6 @@
 """Local file observations and portable content fingerprints."""
 
+from ._collection import FileCollection
 from ._file import File
 from ._fingerprint import (
     Fingerprint,
@@ -10,6 +11,7 @@ from ._fingerprint import (
 
 __all__ = [
     "File",
+    "FileCollection",
     "Fingerprint",
     "fingerprint_file",
     "fingerprint_manifest",
