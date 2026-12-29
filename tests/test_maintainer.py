@@ -96,7 +96,6 @@ def test_failed_upload_is_an_error(
 
 @pytest.mark.parametrize("private", [True, False])
 def test_connection(defaults, tmp_path, monkeypatch, private):  # noqa: F811
-    pytest.importorskip("tomllib")
     monkeypatch.chdir(tmp_path)
     with pytest.raises(FileNotFoundError):
         Maintainer(defaults, Files())

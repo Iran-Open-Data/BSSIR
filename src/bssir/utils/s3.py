@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import logging
+import tomllib
 
 
 def read_token(mirror_name: str) -> dict[str, str]:
     """Return the access key and secret key of a mirror from 'tokens.toml'."""
-    import tomllib  # needs Python 3.11
-
     try:
         with open("tokens.toml", "rb") as file:
             return tomllib.load(file)[mirror_name]

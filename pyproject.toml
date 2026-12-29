@@ -7,7 +7,7 @@ authors = [
   { name = "Mohammad Amin Alavian", email = "m.amin.alavian@gmail.com" }
 ]
 keywords = ["iran", "survey", "data", "socioeconomic"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   "dbfread",
   "pandas>=2",

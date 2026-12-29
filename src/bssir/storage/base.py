@@ -6,7 +6,7 @@ import tempfile
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Literal, TypeVar
+from typing import Literal, Self
 
 from .errors import (
     ConflictError,
@@ -20,7 +20,6 @@ from .progress import Report
 #: What to do when the destination already has a different file.
 OnConflict = Literal["error", "skip", "replace"]
 _Keys = list[str]  # inside Storage, "list" is a method
-_S = TypeVar("_S", bound="Storage")
 
 
 class Storage(ABC):
@@ -71,7 +70,7 @@ class Storage(ABC):
 
     # Single files
 
-    def __truediv__(self: _S, folder: str) -> _S:  # noqa: PYI019 (Python 3.10)
+    def __truediv__(self, folder: str) -> Self:
         """Return this storage as seen from inside a folder."""
         inner = copy.copy(self)
         inner.prefix = self._full(folder.strip("/")) + "/"
