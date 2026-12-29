@@ -6,7 +6,8 @@ import pytest
 from bssir import library_files
 from bssir.api import API
 from bssir.data_engine import TableHandler
-from bssir.library_files import download, get_local, get_remote, read_remote
+from bssir.external_data.external_data_cleaner import ExternalDataCleaner
+from bssir.library_files import download, download_table, get_local, get_remote
 from bssir.metadata_reader import defaults as base_defaults
 from bssir.metadata_reader import metadata
 from bssir.storage import (
@@ -92,7 +93,7 @@ class TestFolders:
         with pytest.raises(ValueError, match=r"folder_names\.cleaned"):
             download(defaults, "cleaned", [KEY])
         with pytest.raises(ValueError, match=r"folder_names\.cleaned"):
-            read_remote(defaults, "cleaned", KEY)
+            download_table(defaults, "cleaned", KEY, save=False)
 
 
 class TestMirrors:
@@ -191,3 +192,73 @@ class TestCleanedTables:
         api.utils.download_cleaned_tables([1400], source="amazon")
         assert mirror.sources == ["amazon"]
         assert value(local, KEY) == value(local, "1400_cloth.parquet") == [1]
+
+
+class TestExternalTables:
+    NAME = "sci.gini.annual"
+
+    def load(self, defaults, name=NAME, **settings):
+        return ExternalDataCleaner(name, defaults, **settings).read_table()
+
+    @pytest.fixture
+    def website(self, monkeypatch):
+        """Gives the answers of the official websites, and records the addresses."""
+        addresses = []
+
+        def fake_download(url, path):
+            addresses.append(url)
+            pd.DataFrame({"a": [5]}).to_excel(path, header=False, index=False)
+
+        monkeypatch.setattr("bssir.utils.download", fake_download)
+        monkeypatch.setattr(
+            "bssir.external_data.cleaning_scripts.sci_gini_annual",
+            lambda table: table.set_axis(["a"], axis="columns"),
+            raising=False,
+        )
+        return addresses
+
+    @pytest.mark.parametrize("saved", [True, False])
+    def test_missing_table_is_downloaded(self, defaults, mirror, saved):
+        save(mirror, f"External_Data/{self.NAME}.parquet", 1)
+        table = self.load(defaults, save_downloaded=saved, source="amazon")
+        assert table["a"].tolist() == [1]
+        assert mirror.sources == ["amazon"]
+        saved_files = get_local(defaults, "external").list()
+        assert saved_files == ([f"{self.NAME}.parquet"] if saved else [])
+
+    def test_alias_uses_the_same_mirror(self, defaults, mirror):
+        save(mirror, f"External_Data/{self.NAME}.parquet", 1)
+        assert self.load(defaults, "gini", source="amazon")["a"].tolist() == [1]
+        assert mirror.sources == ["amazon"]
+
+    def test_local_table_needs_no_mirror(self, defaults, mirror):
+        save(get_local(defaults, "external"), f"{self.NAME}.parquet", 2)
+        assert self.load(defaults)["a"].tolist() == [2]
+        assert mirror.sources == []
+
+    def test_table_made_from_the_original_file(self, defaults, mirror, website):
+        assert self.load(defaults, recreate=True)["a"].tolist() == [5]
+        assert get_local(defaults, "external").list() == [
+            f"_raw/{self.NAME}.xlsx",
+            f"{self.NAME}.parquet",
+        ]
+        self.load(defaults, recreate=True)
+        assert len(website) == 1  # the original file is kept
+        self.load(defaults, recreate=True, redownload=True)
+        assert len(website) == 2
+        assert mirror.sources == []
+
+    def test_failed_download_keeps_the_original_file(
+        self, defaults, website, monkeypatch
+    ):
+        self.load(defaults, form="original")
+
+        def broken(url, path):
+            path.write_text("half")
+            raise ConnectionError
+
+        monkeypatch.setattr("bssir.utils.download", broken)
+        with pytest.raises(ConnectionError):
+            self.load(defaults, form="original", redownload=True)
+        assert self.load(defaults, form="original").iloc[0, 0] == 5
+        assert get_local(defaults, "external").list() == [f"_raw/{self.NAME}.xlsx"]

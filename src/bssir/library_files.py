@@ -6,8 +6,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from functools import lru_cache
+from io import BytesIO
 from pathlib import PurePath
 from typing import Literal
+
+import pandas as pd
 
 from .metadata_reader import Defaults, Mirror
 from .storage import Fallback, HttpStorage, LocalStorage, S3Storage, Storage, check_key
@@ -53,12 +56,21 @@ def download(
     )
 
 
-def read_remote(
-    defaults: Defaults, folder: FolderName, key: str, source: str | None = None
-) -> bytes:
-    """Return the content of a file on a mirror, without saving it."""
+def download_table(
+    defaults: Defaults,
+    folder: FolderName,
+    key: str,
+    source: str | None = None,
+    *,
+    save: bool,
+) -> pd.DataFrame:
+    """Return a table from a mirror, and save its file only if asked to."""
+    if save:
+        download(defaults, folder, [key], source)
+        return pd.read_parquet(get_local(defaults, folder).path(key))
     remote_folder = _require_mirrored(defaults, folder)
-    return (get_remote(defaults, source) / remote_folder).read(key)
+    content = (get_remote(defaults, source) / remote_folder).read(key)
+    return pd.read_parquet(BytesIO(content))
 
 
 def _folder_key(defaults: Defaults, folder: FolderName) -> str | None:
