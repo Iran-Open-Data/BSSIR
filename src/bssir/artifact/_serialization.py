@@ -2,11 +2,12 @@
 
 import json
 
+from ._api import Artifact
 from ._collection import FileCollection
 from ._file import File
 
 
-def dumps(item: File | FileCollection) -> str:
+def dumps(item: Artifact) -> str:
     """Encode an observation as a self-describing JSON document."""
     if isinstance(item, File):
         kind = "file"
@@ -27,7 +28,7 @@ def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
-def loads(text: str) -> File | FileCollection:
+def loads(text: str) -> Artifact:
     """Validate a standalone JSON document without accessing the original data."""
     document = json.loads(text, object_pairs_hook=_unique_keys)
     if not isinstance(document, dict):

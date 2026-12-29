@@ -120,6 +120,9 @@ class FileCollection(Mapping[str, File]):
     def __len__(self) -> int:
         return len(self._files)
 
+    def __repr__(self) -> str:
+        return f"FileCollection(files={len(self)}, size={self.size})"
+
     @property
     def size(self) -> int:
         """Total bytes across all entries."""
@@ -181,6 +184,13 @@ class CollectionDiff:
         object.__setattr__(self, "modified", frozenset(modified))
         object.__setattr__(self, "metadata_changed", frozenset(metadata_changed))
         object.__setattr__(self, "unchanged", frozenset(unchanged))
+
+    def __repr__(self) -> str:
+        return (
+            f"CollectionDiff(added={len(self.added)}, removed={len(self.removed)}, "
+            f"modified={len(self.modified)}, metadata_changed={len(self.metadata_changed)}, "
+            f"unchanged={len(self.unchanged)})"
+        )
 
     @property
     def content_changed(self) -> bool:
