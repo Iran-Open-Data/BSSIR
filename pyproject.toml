@@ -92,4 +92,4 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-bssir = ["**/*.yaml", "**/*.csv", "storage/README.md"]
+bssir = ["**/*.yaml", "**/*.csv", "storage/README.md", "artifact/README.md", "artifact/FORMAT.md"]
