@@ -10,6 +10,15 @@ from typing import Self
 from ._fingerprint import Fingerprint, fingerprint_stream
 
 
+def _regular_file_stat(path: Path) -> os.stat_result:
+    info = path.lstat()
+    if stat.S_ISDIR(info.st_mode):
+        raise IsADirectoryError(path)
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError(f"Expected a regular file: {path}")
+    return info
+
+
 @dataclass(frozen=True, slots=True)
 class File:
     """A regular file's size in bytes, modification time and content identity."""
@@ -41,11 +50,7 @@ class File:
         modification time can go undetected.
         """
         path = Path(path)
-        before = path.lstat()
-        if stat.S_ISDIR(before.st_mode):
-            raise IsADirectoryError(path)
-        if not stat.S_ISREG(before.st_mode):
-            raise ValueError(f"Expected a regular file: {path}")
+        before = _regular_file_stat(path)
 
         with path.open("rb") as stream:
             fingerprint = fingerprint_stream(stream)
@@ -64,3 +69,19 @@ class File:
     def same_content_as(self, other: "File") -> bool:
         """Compare size and fingerprint, ignoring modification time."""
         return self.size == other.size and self.fingerprint == other.fingerprint
+
+    def metadata_matches(self, path: str | os.PathLike[str]) -> bool:
+        """Check size and modification time without reading bytes. Missing files fail."""
+        try:
+            info = _regular_file_stat(Path(path))
+        except FileNotFoundError:
+            return False
+        return self.size == info.st_size and self.modified_ns == info.st_mtime_ns
+
+    def verify(self, path: str | os.PathLike[str]) -> bool:
+        """Read and compare content. Missing files return False. Other errors propagate."""
+        try:
+            current = File.from_path(path)
+        except FileNotFoundError:
+            return False
+        return self.same_content_as(current)

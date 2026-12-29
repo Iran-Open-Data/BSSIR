@@ -1,7 +1,7 @@
 """File observations grouped by logical path."""
 
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from os import PathLike
 from pathlib import Path
 from types import MappingProxyType
@@ -118,3 +118,53 @@ class FileCollection(Mapping[str, File]):
         return self.keys() == other.keys() and all(
             file.same_content_as(other[path]) for path, file in self._files.items()
         )
+
+    def compare(self, other: Self) -> "CollectionDiff":
+        """Describe changes from this observation to the other without reading files."""
+        return CollectionDiff(self, other)
+
+
+@dataclass(frozen=True, slots=True)
+class CollectionDiff:
+    """Partition all paths into five disjoint sets. Content changes take priority."""
+
+    before: FileCollection
+    after: FileCollection
+    added: frozenset[str] = field(init=False)
+    removed: frozenset[str] = field(init=False)
+    modified: frozenset[str] = field(init=False)
+    metadata_changed: frozenset[str] = field(init=False)
+    unchanged: frozenset[str] = field(init=False)
+
+    def __post_init__(self) -> None:
+        modified = set()
+        metadata_changed = set()
+        unchanged = set()
+        for key in self.before.keys() & self.after.keys():
+            old, new = self.before[key], self.after[key]
+            if not old.same_content_as(new):
+                modified.add(key)
+            elif old.modified_ns != new.modified_ns:
+                metadata_changed.add(key)
+            else:
+                unchanged.add(key)
+
+        object.__setattr__(
+            self, "added", frozenset(self.after.keys() - self.before.keys())
+        )
+        object.__setattr__(
+            self, "removed", frozenset(self.before.keys() - self.after.keys())
+        )
+        object.__setattr__(self, "modified", frozenset(modified))
+        object.__setattr__(self, "metadata_changed", frozenset(metadata_changed))
+        object.__setattr__(self, "unchanged", frozenset(unchanged))
+
+    @property
+    def content_changed(self) -> bool:
+        """Whether any path was added, removed or changed in content."""
+        return bool(self.added or self.removed or self.modified)
+
+    @property
+    def has_changes(self) -> bool:
+        """Include changes to modification times alone."""
+        return self.content_changed or bool(self.metadata_changed)

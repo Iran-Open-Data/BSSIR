@@ -1,6 +1,6 @@
 """Local file observations and portable content fingerprints."""
 
-from ._collection import FileCollection
+from ._collection import CollectionDiff, FileCollection
 from ._file import File
 from ._fingerprint import (
     Fingerprint,
@@ -11,6 +11,7 @@ from ._fingerprint import (
 from ._scan import scan_directory
 
 __all__ = [
+    "CollectionDiff",
     "File",
     "FileCollection",
     "Fingerprint",
