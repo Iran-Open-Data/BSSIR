@@ -89,6 +89,36 @@ class LocalStorage(Storage):
         """Return where the file with this key is, or would be."""
         return self._path(self._full(key))
 
+    def exists(self, key: str) -> bool:
+        """Tell whether there is a file with this key, without reading it."""
+        return self._find(self._full(key)) is not None
+
+    @contextmanager
+    def create(self, key: str) -> Generator[Path]:
+        """Let other code write a file, which appears only when it is complete.
+
+        Yields a temporary path with the same extension. At the end it takes the
+        place of the file with this key, if there is one. If an error occurs, it
+        is removed and the old file stays::
+
+            with data.create("HBSIR/4_cleaned/1403_food.parquet") as path:
+                table.to_parquet(path)
+        """
+        own_error = None  # of the code that writes the file, passed on unchanged
+        try:
+            with self._errors(), replace_when_done(self.path(key)) as temporary:
+                try:
+                    yield temporary
+                except OSError as error:
+                    own_error = error
+                    raise
+                if not temporary.is_file():
+                    raise ValueError(f"No file was written for {key!r}")
+        except StorageError:
+            if own_error is not None:
+                raise own_error
+            raise
+
     # Moving files
 
     def compare(self, remote: Storage, keys: Iterable[str] | None = None) -> Comparison:

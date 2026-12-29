@@ -13,7 +13,7 @@ from uuid import uuid4
 _CHUNK_SIZE = 1024 * 1024
 _MD5 = re.compile(r"[0-9a-fA-F]{32}")
 _PARTS_MD5 = re.compile(r"[0-9a-fA-F]{32}-([0-9]+)")
-_TEMPORARY_NAME = re.compile(r"\.[0-9a-f]{32}\.part")
+_TEMPORARY_NAME = re.compile(r"\.[0-9a-f]{32}\.part(\..*)?")
 # Windows cannot store these names, or stores them under another one
 _FORBIDDEN = re.compile(r'[\\:<>"|?*\x00-\x1f]')
 _RESERVED = re.compile(r"(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?", re.IGNORECASE)
@@ -183,7 +183,8 @@ def replace_when_done(path: str | Path) -> Generator[Path]:
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{uuid4().hex}.part")
+    # Some programs choose the format by the extension
+    temporary = path.with_name(f".{uuid4().hex}.part{path.suffix}")
     try:
         yield temporary
         temporary.replace(path)

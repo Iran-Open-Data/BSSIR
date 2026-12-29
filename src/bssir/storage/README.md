@@ -160,13 +160,28 @@ Every storage has these. They need only a key.
 | `read(key)` | The content of a small file, as bytes |
 | `write(key, content)` | Store the content of a small file |
 
-`LocalStorage` also has `path(key)`, to open a file with other programs:
+### Working with local files
+
+`LocalStorage` has three more methods, for files that you read or make with other
+programs:
+
+| | |
+|---|---|
+| `path(key)` | Where the file is |
+| `exists(key)` | Whether it is there. Much faster than `stat`, which reads the file |
+| `create(key)` | A temporary path to write to. The file appears when it is complete |
 
 ```python
 import pandas as pd
 
-table = pd.read_parquet(cleaned.path("1403_food.parquet"))
+if cleaned.exists("1403_food.parquet"):
+    table = pd.read_parquet(cleaned.path("1403_food.parquet"))
+    with cleaned.create("1403_copy.parquet") as path:
+        table.to_parquet(path)
 ```
+
+`create` replaces a file that is already there, but only at the end. If an error
+occurs, the old file stays.
 
 ## What you can rely on
 
