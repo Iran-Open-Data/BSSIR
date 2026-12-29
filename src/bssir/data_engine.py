@@ -20,7 +20,7 @@ from raw provided data tables to cleaned analytic tables.
 Relies on metadata schema and configuration for how to process tables.
 
 """
-from pathlib import Path
+from io import BytesIO
 from typing import Iterable
 from types import ModuleType
 import importlib
@@ -31,7 +31,7 @@ import yaml
 
 from . import decoder
 
-from . import utils, data_cleaner
+from . import utils, data_cleaner, library_files
 from .metadata_reader import Defaults, Metadata, LoadTableSettings
 
 
@@ -69,6 +69,7 @@ class TableHandler:
         self.settings = default_settings if settings is None else settings
         self.lib_defaults = lib_defaults
         self.lib_metadata = lib_metadata
+        self.local = library_files.get_local(lib_defaults, "cleaned")
 
         self.tables: dict[str, pd.DataFrame] = self.setup()
 
@@ -142,7 +143,7 @@ class TableHandler:
             table = self._create_table(table_name)
         elif self.settings.redownload:
             table = self._download_table(table_name)
-        elif self.get_local_path(table_name).exists():
+        elif self.local.exists(self.get_key(table_name)):
             table = self._load_table(table_name)
         elif self.settings.on_missing == "create":
             table = self._create_table(table_name)
@@ -155,11 +156,8 @@ class TableHandler:
         table.attrs["year"] = self.year
         return table
 
-    def get_local_path(self, table_name) -> Path:
-        file_name = f"{self.year}_{table_name}.parquet"
-        self.lib_defaults.dir.cleaned.mkdir(exist_ok=True, parents=True)
-        local_path = self.lib_defaults.dir.cleaned.joinpath(file_name)
-        return local_path
+    def get_key(self, table_name: str) -> str:
+        return f"{self.year}_{table_name}.parquet"
 
     def _create_table(self, table_name: str) -> pd.DataFrame:
         table = data_cleaner.load_raw_table(
@@ -172,21 +170,20 @@ class TableHandler:
             table, table_name=table_name, year=self.year, lib_metadata=self.lib_metadata
         )
         if self.settings.save_created:
-            table.to_parquet(self.get_local_path(table_name))
+            with self.local.create(self.get_key(table_name)) as path:
+                table.to_parquet(path)
         return table
 
     def _download_table(self, table_name: str) -> pd.DataFrame:
-        table = pd.read_parquet(
-            f"{self.lib_defaults.get_mirror().bucket_address}/"
-            f"{self.lib_defaults.get_online_dir().cleaned}/"
-            f"{self.year}_{table_name}.parquet"
-        )
-        if self.settings.save_downloaded:
-            table.to_parquet(self.get_local_path(table_name))
-        return table
+        key = self.get_key(table_name)
+        if not self.settings.save_downloaded:
+            content = library_files.read_remote(self.lib_defaults, "cleaned", key)
+            return pd.read_parquet(BytesIO(content))
+        library_files.download(self.lib_defaults, "cleaned", [key])
+        return self._load_table(table_name)
 
     def _load_table(self, table_name: str) -> pd.DataFrame:
-        return pd.read_parquet(self.get_local_path(table_name))
+        return pd.read_parquet(self.local.path(self.get_key(table_name)))
 
 
 class Pipeline:

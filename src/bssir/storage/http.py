@@ -1,9 +1,9 @@
 """Read-only storage behind a web address, such as a public S3 bucket."""
 from __future__ import annotations
 
-import threading
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, NoReturn, TypeVar
 from urllib.parse import quote, urlsplit
@@ -26,6 +26,7 @@ _CHUNK_SIZE = 128 * 1024  # small, so that slow downloads still show progress
 _TIMEOUT = (10, 30)  # seconds to connect, and to wait for more data
 _CONNECTION_ERRORS = (requests.RequestException, urllib3.exceptions.HTTPError)
 _T = TypeVar("_T")
+_Sessions = list[requests.Session]  # inside HttpStorage, "list" is a method
 
 
 class _TemporaryError(Exception):
@@ -90,14 +91,8 @@ class HttpStorage(Storage):
         self.forbidden_is_missing = forbidden_is_missing
         self.attempts = attempts
         self.retry_delay = retry_delay
-        self._thread = threading.local()
-
-    @property
-    def _session(self) -> requests.Session:
-        # Sessions are not safe to share between threads
-        if not hasattr(self._thread, "session"):
-            self._thread.session = _Session()
-        return self._thread.session
+        # Sessions that are not in use, with their open connections
+        self._idle: _Sessions = []
 
     def _stat(self, key: str) -> FileInfo | None:
         try:
@@ -152,21 +147,34 @@ class HttpStorage(Storage):
     ) -> NoReturn:
         raise UnsupportedError(f"{self.name!r} is read-only")
 
+    @contextmanager
     def _request(
         self, method: str, key: str, params: Mapping[str, int] | None = None
-    ) -> requests.Response:
-        response = self._session.request(
-            method,
-            f"{self.url}/{quote(key)}",
-            params=params,
-            stream=True,
-            timeout=_TIMEOUT,
-            allow_redirects=True,
-        )
+    ) -> Generator[requests.Response]:
+        # Not safe to share between threads, so each request takes one for itself.
+        # They are kept, because opening a connection is slow.
+        try:
+            session = self._idle.pop()
+        except IndexError:
+            session = _Session()
+        try:
+            with session.request(
+                method,
+                f"{self.url}/{quote(key)}",
+                params=params,
+                stream=True,
+                timeout=_TIMEOUT,
+                allow_redirects=True,
+            ) as response:
+                self._check(response, key, partial=params is not None)
+                yield response
+        finally:
+            self._idle.append(session)
+
+    def _check(self, response: requests.Response, key: str, *, partial: bool) -> None:
         status = response.status_code
-        if status == 200 or (status == 206 and params):
-            return response
-        response.close()
+        if status == 200 or (status == 206 and partial):
+            return
         if status in (404, 410) or (status == 403 and self.forbidden_is_missing):
             raise NotFoundError(f"{key!r} does not exist on {self.name!r}")
         if status in (401, 403):
