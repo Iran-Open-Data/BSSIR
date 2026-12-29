@@ -50,7 +50,7 @@ from dbfread import DBF
 import pandas as pd
 import pyodbc
 
-from . import utils
+from . import library_files, utils
 from .metadata_reader import Defaults, Metadata
 
 
@@ -117,11 +117,10 @@ def download(
     replace: bool,
     source: Literal["original", "mirror"] | str,
 ) -> None:
-    """Downloads data archives for a list of specified years.
+    """Downloads the original files of the specified years.
 
-    This function iterates through a list of years and calls a helper
-    to download the corresponding data files. A progress bar is displayed
-    to show the overall progress.
+    Files from a mirror are checked after the download. Those from the official
+    websites cannot be, because nothing tells what the right content is.
 
     Parameters
     ----------
@@ -134,108 +133,30 @@ def download(
     replace : bool
         If True, existing files will be re-downloaded.
     source : str
-        The download source, either "original" or a mirror name.
+        The download source, either "original" for the official websites, "mirror"
+        for any mirror, or the name of one mirror. Private data always comes from
+        a mirror.
     """
-    for year in tqdm(
-        years,
-        desc="Downloading annual data",
-        bar_format=lib_defaults.bar_format,
-        unit="Year",
-        disable=True,
-    ):
-        if lib_defaults.private_data:
-            _download_year_private_data(
-                year,
-                lib_metadata=lib_metadata,
-                lib_defaults=lib_defaults,
-                replace=replace,
-                source=source,
-            )
-        else:
-            _download_year_public_data(
-                year,
-                lib_metadata=lib_metadata,
-                lib_defaults=lib_defaults,
-                replace=replace,
-                source=source,
-            )
+    local = library_files.get_local(lib_defaults, "original")
+    files = {
+        f"{year}/{file_info['name']}": file_info
+        for year in years
+        for file_info in _gets_files_to_download(year, lib_metadata=lib_metadata)
+    }
+    if not replace:
+        files = {key: info for key, info in files.items() if not local.exists(key)}
 
+    if source != "original" or lib_defaults.private_data:
+        library_files.download(lib_defaults, "original", files, source)
+        return
 
-def _download_year_private_data(
-    year: int,
-    *,
-    lib_metadata: Metadata,
-    lib_defaults: Defaults,
-    replace: bool,
-    source: str,
-) -> None:
-    from .utils.s3 import get_bucket
-    index = lib_defaults.get_mirror_index(source)
-    mirror = lib_defaults.mirrors[index]
-    bucket = get_bucket(mirror)
-    for file_info in tqdm(
-        _gets_files_to_download(year, lib_metadata=lib_metadata),
-        desc=f"Downloading files for {year}",
-        bar_format=lib_defaults.bar_format,
-        unit="File",
-        leave=False,
-        disable=True,
-    ):
-        target_path = lib_defaults.dir.original.joinpath(file_info["name"])
-        if target_path.exists() and not replace:
+    for key, file_info in files.items():
+        url = file_info.get("original")
+        if not url:
+            logging.error(f"Missing 'original' URL for {key}.")
             continue
-        item_key = (
-            f'{lib_defaults.folder_names.original}/'
-            f'{str(year)}/{file_info["name"]}'
-        )
-        logging.info(f"Downloading from private bucket: {item_key}")
-        bucket.download_file(item_key, str(target_path.absolute()))
-
-
-def _download_year_public_data(
-    year: int,
-    *,
-    lib_metadata: Metadata,
-    lib_defaults: Defaults,
-    replace: bool,
-    source: str,
-) -> None:
-    """Downloads all files for a single year from the specified source.
-
-    This helper function constructs the appropriate URLs and local file paths
-    based on the download source and then downloads each file.
-    """
-    base_path = lib_defaults.dir.original
-
-    for file_info in tqdm(
-        _gets_files_to_download(year, lib_metadata=lib_metadata),
-        desc=f"Downloading files for {year}",
-        bar_format=lib_defaults.bar_format,
-        unit="File",
-        leave=False,
-        disable=True,
-    ):
-        file_name: str = file_info["name"]
-        relative_path = Path(str(year), file_name)
-        local_path = base_path / relative_path
-
-        if source == "original":
-            url = file_info.get("original")
-            if not url:
-                logging.error(f"Missing 'original' URL for {file_name} in year {year}.")
-                continue
-        else:
-            url = (
-                f"{lib_defaults.get_mirror(source).bucket_address}/"
-                f"{lib_defaults.get_online_dir(source).original}/"
-                f"{relative_path.as_posix()}"
-            )
-
-        if local_path.exists() and not replace:
-            logging.info(f"Skipping existing file: {local_path}")
-            continue
-
-        utils.download(url, local_path)
+        with local.create(key) as path:
+            utils.download(url, path)
 
 
 def _gets_files_to_download(
