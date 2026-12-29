@@ -4,11 +4,12 @@ import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from ._api import Artifact
-from ._serialization import dumps, loads
+from .collection import FileCollection
+from .file import File
+from .serialization import dumps, loads
 
 
-def save(item: Artifact, path: str | os.PathLike[str]) -> None:
+def save(item: File | FileCollection, path: str | os.PathLike[str]) -> None:
     """Atomically replace a document. Save outside the tree being observed."""
     content = dumps(item).encode()
     destination = Path(path)
@@ -24,6 +25,6 @@ def save(item: Artifact, path: str | os.PathLike[str]) -> None:
             temporary.unlink(missing_ok=True)
 
 
-def load(path: str | os.PathLike[str]) -> Artifact:
+def load(path: str | os.PathLike[str]) -> File | FileCollection:
     """Read and validate a versioned UTF-8 JSON document."""
     return loads(Path(path).read_text(encoding="utf-8"))

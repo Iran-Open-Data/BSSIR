@@ -5,9 +5,9 @@ import stat
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from ._file import File
 from ._paths import validate_path
 from ._patterns import matcher
+from .file import File
 
 
 def _mode(path: Path, info: os.stat_result) -> int:
