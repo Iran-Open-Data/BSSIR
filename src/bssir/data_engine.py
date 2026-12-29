@@ -20,7 +20,6 @@ from raw provided data tables to cleaned analytic tables.
 Relies on metadata schema and configuration for how to process tables.
 
 """
-from io import BytesIO
 from typing import Iterable
 from types import ModuleType
 import importlib
@@ -175,12 +174,12 @@ class TableHandler:
         return table
 
     def _download_table(self, table_name: str) -> pd.DataFrame:
-        key = self.get_key(table_name)
-        if not self.settings.save_downloaded:
-            content = library_files.read_remote(self.lib_defaults, "cleaned", key)
-            return pd.read_parquet(BytesIO(content))
-        library_files.download(self.lib_defaults, "cleaned", [key])
-        return self._load_table(table_name)
+        return library_files.download_table(
+            self.lib_defaults,
+            "cleaned",
+            self.get_key(table_name),
+            save=self.settings.save_downloaded,
+        )
 
     def _load_table(self, table_name: str) -> pd.DataFrame:
         return pd.read_parquet(self.local.path(self.get_key(table_name)))

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .. import utils
+from .. import library_files, utils
 from ..metadata_reader import Defaults, read_yaml
 
 
@@ -23,6 +23,7 @@ class ExternalDataCleaner:
         settings = lib_defaults.functions.load_external_table
         self.settings = settings.model_copy(update=kwargs)
         self.lib_defaults = lib_defaults
+        self.local = library_files.get_local(lib_defaults, "external")
         self.metadata = self._get_metadata()
         self.metadata_type = self._extract_type()
 
@@ -40,7 +41,6 @@ class ExternalDataCleaner:
             Loaded table data
 
         """
-        local_file = self.lib_defaults.dir.external.joinpath(f"{self.name}.parquet")
         logging.info(self.metadata)
 
         if self.metadata_type == "alias":
@@ -50,6 +50,7 @@ class ExternalDataCleaner:
             table = ExternalDataCleaner(
                 name=name,
                 lib_defaults=self.lib_defaults,
+                source=self.source,
                 **self.settings.model_dump(),
             ).read_table()
         elif self.settings.form == "original":
@@ -58,8 +59,8 @@ class ExternalDataCleaner:
             table = self._create_table()
         elif self.settings.redownload:
             table = self._download_table()
-        elif local_file.exists():
-            table = pd.read_parquet(local_file)
+        elif self.local.exists(self.key):
+            table = pd.read_parquet(self.local.path(self.key))
         elif self.settings.on_missing == "create":
             table = self._create_table()
         elif self.settings.on_missing == "download":
@@ -119,21 +120,17 @@ class ExternalDataCleaner:
 
         return extension
 
-    def _open_cleaned_data(self) -> pd.DataFrame:
-        return pd.read_parquet(
-            self.lib_defaults.dir.external.joinpath(f"{self.name}.parquet")
-        )
+    @property
+    def key(self) -> str:
+        return f"{self.name}.parquet"
 
     @property
-    def raw_file_path(self) -> Path:
-        raw_folder_path = self.lib_defaults.dir.external.joinpath("_raw")
-        raw_folder_path.mkdir(exist_ok=True, parents=True)
-        extension = self._find_extension()
+    def raw_key(self) -> str:
         if self.metadata_type == "file":
             name = self.metadata["file"]["name"]
         else:
             name = self.name
-        return raw_folder_path.joinpath(f"{name}.{extension}")
+        return f"_raw/{name}.{self._find_extension()}"
 
     @property
     def url(self) -> str:
@@ -145,19 +142,20 @@ class ExternalDataCleaner:
         return url
 
     def _load_raw_file(self) -> pd.DataFrame:
-        assert self.raw_file_path is not None
-        if (not self.raw_file_path.exists()) or self.settings.redownload:
-            utils.download(self.url, self.raw_file_path)
-        suffix = self.raw_file_path.suffix
+        if self.settings.redownload or not self.local.exists(self.raw_key):
+            with self.local.create(self.raw_key) as path:
+                utils.download(self.url, path)
+        raw_file_path = self.local.path(self.raw_key)
+        suffix = raw_file_path.suffix
         if self.reading_function:
-            table = self.reading_function(self.raw_file_path)
+            table = self.reading_function(raw_file_path)
         elif suffix in [".xlsx"]:
             sheet_name = self.metadata.get("sheet_name", 0)
             table = pd.read_excel(
-                self.raw_file_path, header=None, sheet_name=sheet_name
+                raw_file_path, header=None, sheet_name=sheet_name
             )
         elif suffix == ".json":
-            with self.raw_file_path.open(encoding="utf-8") as file:
+            with raw_file_path.open(encoding="utf-8") as file:
                 json_content = json.load(file)
         else:
             raise ValueError("Format not supported yet")
@@ -204,18 +202,14 @@ class ExternalDataCleaner:
             return None
 
     def save_table(self, table: pd.DataFrame) -> None:
-        self.lib_defaults.dir.external.mkdir(exist_ok=True, parents=True)
-        table.to_parquet(
-            self.lib_defaults.dir.external.joinpath(f"{self.name}.parquet")
-        )
+        with self.local.create(self.key) as path:
+            table.to_parquet(path)
 
     def _download_table(self) -> pd.DataFrame:
-        url = (
-            f"{self.lib_defaults.get_mirror(self.source).bucket_address}/"
-            f"{self.lib_defaults.get_online_dir(self.source).external}/"
-            f"{self.name}.parquet"
+        return library_files.download_table(
+            self.lib_defaults,
+            "external",
+            self.key,
+            self.source,
+            save=self.settings.save_downloaded,
         )
-        table = pd.read_parquet(url)
-        if self.settings.save_downloaded:
-            self.save_table(table)
-        return table
