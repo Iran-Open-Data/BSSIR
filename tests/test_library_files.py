@@ -1,9 +1,12 @@
 import sys
+from io import BytesIO
+from zipfile import ZipFile
 
 import pandas as pd
 import pytest
+import requests
 
-from bssir import library_files
+from bssir import archive_handler, library_files, utils
 from bssir.api import API
 from bssir.data_engine import TableHandler
 from bssir.external_data.external_data_cleaner import ExternalDataCleaner
@@ -17,6 +20,8 @@ from bssir.storage import (
     NotFoundError,
     S3Storage,
 )
+
+from .storage.test_http import server  # noqa: F401
 
 KEY = "1400_food.parquet"
 
@@ -262,3 +267,96 @@ class TestExternalTables:
             self.load(defaults, form="original", redownload=True)
         assert self.load(defaults, form="original").iloc[0, 0] == 5
         assert get_local(defaults, "external").list() == [f"_raw/{self.NAME}.xlsx"]
+
+
+class TestOriginalFiles:
+    @pytest.fixture
+    def lib_metadata(self, server):  # noqa: F811
+        """Two years with a link, and one without."""
+        server.files = {"a": b"site a", "b": b"site b"}
+        links = {1400: {"original": f"{server.url}/a"}, 1401: {}}
+        links[1402] = {"original": f"{server.url}/b"}
+
+        class Files:
+            raw_files = {
+                year: {"files": [{"name": "data.rar", **link}]}
+                for year, link in links.items()
+            }
+
+        return Files
+
+    def download(self, defaults, lib_metadata, source, *, replace=False):
+        archive_handler.download(
+            [1400, 1401, 1402],
+            lib_metadata=lib_metadata,
+            lib_defaults=defaults,
+            replace=replace,
+            source=source,
+        )
+        local = get_local(defaults, "original")
+        return {key: local.read(key).decode() for key in local.list()}
+
+    def test_from_the_official_website(self, defaults, lib_metadata, mirror):
+        assert self.download(defaults, lib_metadata, "original") == {
+            "1400/data.rar": "site a",
+            "1402/data.rar": "site b",
+        }
+        assert mirror.sources == []
+
+    @pytest.mark.parametrize("replace", [True, False])
+    @pytest.mark.parametrize("source", ["original", "amazon"])
+    def test_existing_files(self, defaults, lib_metadata, mirror, source, replace):
+        for year in (1400, 1401, 1402):
+            mirror.write(f"1_original/{year}/data.rar", b"mirror")
+        get_local(defaults, "original").write("1400/data.rar", b"mine")
+        files = self.download(defaults, lib_metadata, source, replace=replace)
+        new = "site a" if source == "original" else "mirror"
+        assert files["1400/data.rar"] == (new if replace else "mine")
+        assert ("1401/data.rar" in files) == (source == "amazon")
+
+    def test_private_data_always_comes_from_a_mirror(
+        self, defaults, lib_metadata, mirror
+    ):
+        for year in (1400, 1401, 1402):
+            mirror.write(f"1_original/{year}/data.rar", b"private")
+        private = defaults.model_copy(update={"private_data": True})
+        files = self.download(private, lib_metadata, "original")
+        assert files == dict.fromkeys(
+            ["1400/data.rar", "1401/data.rar", "1402/data.rar"], "private"
+        )
+
+    def test_failed_download_keeps_the_old_file(
+        self, defaults, lib_metadata, server  # noqa: F811
+    ):
+        get_local(defaults, "original").write("1400/data.rar", b"mine")
+        server.failures = ["cut"]
+        with pytest.raises(requests.exceptions.RequestException):
+            self.download(defaults, lib_metadata, "original", replace=True)
+        local = get_local(defaults, "original")
+        assert local.read("1400/data.rar") == b"mine"
+        assert local.list() == ["1400/data.rar"]
+
+
+def test_download_reports_a_missing_page(server, tmp_path):  # noqa: F811
+    with pytest.raises(requests.exceptions.HTTPError):
+        utils.download(f"{server.url}/nothing", tmp_path / "a")
+
+
+def test_download_7zip(mirror, tmp_path, monkeypatch):
+    from bssir.utils import download_utils
+
+    monkeypatch.setattr(download_utils.platform, "system", lambda: "Windows")
+    content = BytesIO()
+    with ZipFile(content, "w") as zip_file:
+        zip_file.writestr("7-Zip/7z.exe", "program")
+    size = download_utils.platform.architecture()[0]
+    mirror.write(f"7-Zip/Windows-{size}.zip", content.getvalue())
+    root = tmp_path / "root"
+    monkeypatch.setattr(
+        download_utils,
+        "defaults",
+        base_defaults.model_copy(update={"root_dir": root}),
+    )
+    download_utils.download_7zip()
+    assert (root / "7-Zip/7z.exe").read_text() == "program"
+    assert (root / "7-Zip/.gitignore").is_file()
