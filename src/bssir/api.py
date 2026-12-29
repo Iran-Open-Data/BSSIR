@@ -6,7 +6,7 @@ import importlib
 import pandas as pd
 
 from .metadata_reader import Defaults, Metadata, _Years, LoadTableSettings
-from . import data_cleaner, external_data, data_engine, decoder
+from . import data_cleaner, external_data, data_engine, decoder, library_files
 from .utils import Utils
 
 _DataSource = Literal["SCI", "CBI"]
@@ -148,8 +148,20 @@ class API:
         self,
         table_name: str,
         years: list[int],
-        settings: LoadTableSettings | None = None,
+        settings: LoadTableSettings,
     ):
+        if (
+            settings.on_missing == "download"
+            and settings.save_downloaded
+            and not settings.recreate
+            and not settings.redownload
+        ):
+            # All years together, which is faster than one by one
+            local = library_files.get_local(self.defaults, "cleaned")
+            keys = [f"{year}_{table_name}.parquet" for year in years]
+            missing = [key for key in keys if not local.exists(key)]
+            if missing:
+                library_files.download(self.defaults, "cleaned", missing)
         table = pd.concat(
             [
                 data_engine.TableHandler(
@@ -181,9 +193,9 @@ class API:
         table = data_cleaner.clean_table(
             table, table_name=table_name, year=year, lib_metadata=self.metadata
         )
-        file_name = f"{year}_{table_name}.parquet"
-        self.defaults.dir.cleaned.mkdir(exist_ok=True, parents=True)
-        table.to_parquet(self.defaults.dir.cleaned.joinpath(file_name))
+        local = library_files.get_local(self.defaults, "cleaned")
+        with local.create(f"{year}_{table_name}.parquet") as path:
+            table.to_parquet(path)
 
     def load_external_table(
         self,

@@ -1,8 +1,8 @@
 """HBSIR library utility functions"""
-from concurrent.futures import ThreadPoolExecutor
 from typing import Literal, Iterable
 from pathlib import Path
 
+from .. import library_files
 from ..metadata_reader import Defaults, Metadata, _Years
 
 from .archive_utils import extract
@@ -73,34 +73,11 @@ class Utils:
         years: list[int],
         source: Literal["mirror"] | str = "mirror",
     ) -> None:
-        table_years = self.create_table_year_pairs("all", years)
-        futures = []
-        with ThreadPoolExecutor(6) as executer:
-            for table_name, year in table_years:
-                futures.append(
-                    executer.submit(
-                        self._download_cleaned_table,
-                        year=year,
-                        table_name=table_name,
-                        source=source,
-                    )
-                )
-        list(future.result() for future in futures)
-
-    def _download_cleaned_table(
-        self,
-        year: int,
-        table_name: str,
-        source: Literal["mirror"] | str = "mirror",
-    ) -> None:
-        file_name = f"{year}_{table_name}.parquet"
-        path = self._defautls.dir.cleaned.joinpath(file_name)
-        url = (
-            f"{self._defautls.get_mirror(source).bucket_address}/"
-            f"{self._defautls.get_online_dir(source).cleaned}/"
-            f"{file_name}"
-        )
-        download(url, path)
+        keys = [
+            f"{year}_{table_name}.parquet"
+            for table_name, year in self.create_table_year_pairs("all", years)
+        ]
+        library_files.download(self._defautls, "cleaned", keys, source)
 
     def download_map(
         self, map_name: str, source: Literal["original"] = "original"
