@@ -7,6 +7,27 @@ from bssir.artifact import File, FileCollection, Fingerprint, fingerprint_manife
 FILE = File(3, 10, Fingerprint("sha256", "a" * 64))
 
 
+def test_derived_values_belong_to_one_observation():
+    collection = FileCollection({"one/a": FILE, "two/b": FILE})
+    assert collection.fingerprint is collection.fingerprint
+    selected = collection.subtree("one")
+    assert selected.fingerprint != collection.fingerprint
+    assert selected.directory_count == 0
+    assert selected.size == FILE.size
+    assert collection.size == 2 * FILE.size
+    with pytest.raises(TypeError):
+        hash(collection)
+
+
+def test_logical_paths_preserve_case_and_unicode_without_host_rules():
+    keys = ["A", "a", "CON.txt", "e\u0301", "é", "غذا"]
+    collection = FileCollection(dict.fromkeys(keys, FILE))
+    assert list(collection) == sorted(keys)
+    assert FileCollection.from_dict(collection.to_dict()) == collection
+    with pytest.raises(ValueError):
+        FileCollection({"\udcff": FILE})
+
+
 def test_collection_is_a_sorted_read_only_mapping():
     files = {"z": FILE, "a/b/c": FILE, "a/b/d": FILE, "a/x": FILE}
     collection = FileCollection(files)

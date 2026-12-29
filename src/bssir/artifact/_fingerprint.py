@@ -54,6 +54,8 @@ def fingerprint_file(path: str | PathLike[str]) -> Fingerprint:
 def _validate_path(path: str) -> None:
     if not isinstance(path, str):
         raise TypeError("Expected a string for the relative file path")
+    # Unix filenames decoded with surrogateescape cannot form UTF-8 manifests.
+    path.encode("utf-8", errors="strict")
     if (
         "\\" in path
         or "\0" in path

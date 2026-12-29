@@ -35,14 +35,22 @@ class FileCollection(Mapping[str, File]):
     """
 
     _files: Mapping[str, File]
+    _size: int
+    _directory_count: int
+    _fingerprint: Fingerprint | None
 
     def __init__(self, files: Mapping[str, File]) -> None:
-        _directories(files)
+        directory_count = len(_directories(files))
+        size = 0
         for path, file in files.items():
             if not isinstance(file, File):
                 raise TypeError(f"Expected a File for {path!r}")
+            size += file.size
         frozen = MappingProxyType(dict(sorted(files.items())))
         object.__setattr__(self, "_files", frozen)
+        object.__setattr__(self, "_size", size)
+        object.__setattr__(self, "_directory_count", directory_count)
+        object.__setattr__(self, "_fingerprint", None)
 
     def to_dict(self) -> dict[str, object]:
         """Return the manifest fingerprint and embedded file observations."""
@@ -126,18 +134,22 @@ class FileCollection(Mapping[str, File]):
     @property
     def size(self) -> int:
         """Total bytes across all entries."""
-        return sum(file.size for file in self._files.values())
+        return self._size
 
     @property
     def directory_count(self) -> int:
-        return len(_directories(self._files))
+        return self._directory_count
 
     @property
     def fingerprint(self) -> Fingerprint:
         """Identify logical paths and content without reading files again."""
-        return fingerprint_manifest(
-            {path: file.fingerprint for path, file in self._files.items()}
-        )
+        result = self._fingerprint
+        if result is None:
+            result = fingerprint_manifest(
+                {path: file.fingerprint for path, file in self._files.items()}
+            )
+            object.__setattr__(self, "_fingerprint", result)
+        return result
 
     def same_content_as(self, other: Self) -> bool:
         """Compare paths and file contents, ignoring modification times."""
