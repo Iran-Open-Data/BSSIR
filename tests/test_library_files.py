@@ -1,5 +1,6 @@
 import sys
 from io import BytesIO
+from types import SimpleNamespace
 from zipfile import ZipFile
 
 import pandas as pd
@@ -118,7 +119,6 @@ class TestMirrors:
         with pytest.raises(ValueError, match="not found"):
             get_remote(defaults, "nowhere")
 
-    @pytest.mark.skipif(sys.version_info < (3, 11), reason="needs tomllib")
     def test_private_data_uses_the_key(self, defaults, tmp_path, monkeypatch):
         pytest.importorskip("boto3")
         monkeypatch.chdir(tmp_path)
@@ -277,13 +277,11 @@ class TestOriginalFiles:
         links = {1400: {"original": f"{server.url}/a"}, 1401: {}}
         links[1402] = {"original": f"{server.url}/b"}
 
-        class Files:
-            raw_files = {
-                year: {"files": [{"name": "data.rar", **link}]}
-                for year, link in links.items()
-            }
-
-        return Files
+        raw_files = {
+            year: {"files": [{"name": "data.rar", **link}]}
+            for year, link in links.items()
+        }
+        return SimpleNamespace(raw_files=raw_files)
 
     def download(self, defaults, lib_metadata, source, *, replace=False):
         archive_handler.download(
