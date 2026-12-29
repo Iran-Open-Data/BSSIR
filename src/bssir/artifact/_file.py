@@ -53,6 +53,12 @@ class File:
         if not isinstance(self.fingerprint, Fingerprint):
             raise TypeError("fingerprint must be a Fingerprint")
 
+    def __repr__(self) -> str:
+        return (
+            f"File(size={self.size}, modified_ns={self.modified_ns}, "
+            f"fingerprint='{self.fingerprint.algorithm}:{self.fingerprint.value[:12]}...')"
+        )
+
     @property
     def modified_at(self) -> datetime:
         """UTC modification time truncated to microsecond precision."""

@@ -1,5 +1,6 @@
 """Local file observations and portable content fingerprints."""
 
+from ._api import Artifact, inspect
 from ._collection import CollectionDiff, FileCollection
 from ._file import File
 from ._fingerprint import (
@@ -13,6 +14,7 @@ from ._scan import scan_directory
 from ._serialization import dumps, loads
 
 __all__ = [
+    "Artifact",
     "CollectionDiff",
     "File",
     "FileCollection",
@@ -21,6 +23,7 @@ __all__ = [
     "fingerprint_file",
     "fingerprint_manifest",
     "fingerprint_stream",
+    "inspect",
     "load",
     "loads",
     "save",
