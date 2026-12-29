@@ -14,6 +14,8 @@ COLLECTION = FileCollection({"شهر/غذا.csv": FILE, "a": FILE})
 @pytest.mark.parametrize(
     ("ns", "stamp"),
     [
+        (-62135596800000000000, "0001-01-01T00:00:00.000000000Z"),
+        (253402300799999999999, "9999-12-31T23:59:59.999999999Z"),
         (-1_000_000_001, "1969-12-31T23:59:58.999999999Z"),
         (-1, "1969-12-31T23:59:59.999999999Z"),
         (0, "1970-01-01T00:00:00.000000000Z"),
@@ -27,6 +29,20 @@ def test_exact_utc_timestamp(ns, stamp):
     assert file.to_dict() == data
     assert File.from_dict(data) == file
     assert json.loads(artifact.dumps(file)) == {"version": 1, "type": "file", **data}
+
+
+@pytest.mark.parametrize("ns", [-62135596800000000001, 253402300800000000000])
+def test_timestamp_outside_calendar_rejected_at_construction(ns):
+    with pytest.raises(ValueError, match="modified_ns"):
+        File(0, ns, FILE.fingerprint)
+
+
+@pytest.mark.parametrize("time", ["24:00:00", "25:00:00", "00:60:00", "23:59:60"])
+def test_invalid_clock_fields(time):
+    data = json.loads(artifact.dumps(FILE))
+    data["modified_at"] = f"2024-02-29T{time}.500000000Z"
+    with pytest.raises(ValueError):
+        artifact.loads(json.dumps(data))
 
 
 def test_embedded_collection_and_stable_order():

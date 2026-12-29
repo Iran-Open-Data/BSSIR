@@ -7,6 +7,24 @@ from bssir.artifact import File, FileCollection, Fingerprint, fingerprint_manife
 FILE = File(3, 10, Fingerprint("sha256", "a" * 64))
 
 
+@pytest.mark.parametrize("key", ["sub/a:b", "outer/sub/C:/file", "sub/d:"])
+def test_nested_drive_prefixes_are_invalid(key):
+    with pytest.raises(ValueError):
+        FileCollection({key: FILE})
+    with pytest.raises(ValueError):
+        fingerprint_manifest({key: FILE.fingerprint})
+
+
+def test_rebasing_preserves_other_colons():
+    tree = FileCollection({"sub/data:2026": FILE})
+    assert tree.subtree("sub") == FileCollection({"data:2026": FILE})
+
+
+def test_manifest_rejects_file_as_parent():
+    with pytest.raises(ValueError, match="both a file and a directory"):
+        fingerprint_manifest({"a/b/c": FILE.fingerprint, "a": FILE.fingerprint})
+
+
 def test_derived_values_belong_to_one_observation():
     collection = FileCollection({"one/a": FILE, "two/b": FILE})
     assert collection.fingerprint is collection.fingerprint

@@ -7,6 +7,17 @@ import pytest
 from bssir.artifact import CollectionDiff, File, FileCollection, Fingerprint
 
 
+def test_empty_file_and_empty_collection_are_distinct(tmp_path):
+    path = tmp_path / "empty"
+    path.touch()
+    file = File.from_path(path)
+    collection = FileCollection({})
+    assert file.size == collection.size
+    assert file.fingerprint == collection.fingerprint
+    assert not file.same_content_as(collection)
+    assert not collection.same_content_as(file)
+
+
 def test_verification_distinguishes_content_from_metadata(tmp_path):
     path = tmp_path / "data"
     path.write_bytes(b"abc")
