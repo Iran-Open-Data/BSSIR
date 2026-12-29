@@ -1,13 +1,16 @@
 """File observations grouped by logical path."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from os import PathLike
+from pathlib import Path
 from types import MappingProxyType
 from typing import Self
 
 from ._file import File
 from ._fingerprint import Fingerprint, _validate_path, fingerprint_manifest
+from ._patterns import matcher
+from ._scan import observe_directory
 
 
 def _directories(files: Mapping[str, object]) -> set[str]:
@@ -46,6 +49,44 @@ class FileCollection(Mapping[str, File]):
         """Observe local files under logical names independent of their locations."""
         _directories(paths)
         return cls({key: File.from_path(path) for key, path in paths.items()})
+
+    @classmethod
+    def from_directory(
+        cls,
+        path: str | PathLike[str],
+        *,
+        include: str | Iterable[str] | None = None,
+        exclude: str | Iterable[str] | None = None,
+    ) -> Self:
+        """Observe files matching scan_directory rules. Empty directories are omitted.
+
+        Keep the tree stable during collection. A second scan checks selected
+        paths and metadata, but cannot guarantee an atomic snapshot.
+        """
+        return cls(observe_directory(Path(path), matcher(include, exclude)))
+
+    def select(self, *patterns: str) -> Self:
+        """Keep paths matching any glob. No patterns select no files."""
+        keep = matcher(include=patterns)
+        return type(self)({key: file for key, file in self.items() if keep(key)})
+
+    def exclude(self, *patterns: str) -> Self:
+        """Drop paths matching any glob, preserving all remaining keys."""
+        keep = matcher(exclude=patterns)
+        return type(self)({key: file for key, file in self.items() if keep(key)})
+
+    def subtree(self, path: str) -> Self:
+        """Remove a literal directory prefix from its files. Missing trees raise KeyError."""
+        _validate_path(path)
+        prefix = path + "/"
+        files = {
+            key.removeprefix(prefix): file
+            for key, file in self.items()
+            if key.startswith(prefix)
+        }
+        if not files:
+            raise KeyError(path)
+        return type(self)(files)
 
     def __getitem__(self, key: str) -> File:
         return self._files[key]
