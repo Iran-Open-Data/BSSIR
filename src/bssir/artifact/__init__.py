@@ -8,6 +8,7 @@ from ._fingerprint import (
     fingerprint_manifest,
     fingerprint_stream,
 )
+from ._scan import scan_directory
 
 __all__ = [
     "File",
@@ -16,4 +17,5 @@ __all__ = [
     "fingerprint_file",
     "fingerprint_manifest",
     "fingerprint_stream",
+    "scan_directory",
 ]
